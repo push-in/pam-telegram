@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 - 2026-12-02
+
+- Documentation links point to https://pamphp.com. No code changes.
+
 ## 0.1.2 - 2026-12-02
 
 - Stop long polling gracefully on `Ctrl+C` (SIGINT) and SIGTERM under the PAM runtime. `run()` only trapped
