@@ -12,7 +12,7 @@
 
 **Commands · filters · sessions · multi-step scenes · keyboards · uploads · long polling · webhooks**
 
-[Start here](#start-here) · [Features](#whats-included) · [Webhooks](#webhooks) · [Anywhere else](#use-it-outside-pam)
+[Documentation](https://pamphp.com/packages/telegram/) · [Start here](#start-here) · [Features](#whats-included) · [Webhooks](#webhooks) · [Anywhere else](#use-it-outside-pam)
 
 </div>
 
@@ -35,7 +35,7 @@ Want your own account instead of a bot (log in by QR, read and send as you)? Use
 ```bash
 curl --proto '=https' --proto-redir '=https' --tlsv1.2 \
     --connect-timeout 15 --max-time 60 --max-filesize 1048576 -fsSL \
-    https://github.com/push-in/pam/releases/latest/download/install.sh | sh
+    https://pamphp.com/install | sh
 
 pam doctor
 ```

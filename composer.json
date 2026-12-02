@@ -11,8 +11,9 @@
         "bot-api",
         "bot"
     ],
-    "homepage": "https://github.com/push-in/pam-telegram",
+    "homepage": "https://pamphp.com/packages/telegram/",
     "support": {
+        "docs": "https://pamphp.com/packages/telegram/",
         "issues": "https://github.com/push-in/pam-telegram/issues",
         "source": "https://github.com/push-in/pam-telegram"
     },
