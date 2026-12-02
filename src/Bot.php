@@ -14,8 +14,8 @@ use Pam\Telegram\Transport\Transport;
  * Middleware-based Telegram bot.
  *
  *     $bot = new Bot(getenv('TELEGRAM_TOKEN'));
- *     $bot->command('start', fn (Context $ctx) => $ctx->reply('Olá!'));
- *     $bot->on('message:photo', fn (Context $ctx) => $ctx->reply('Bela foto'));
+ *     $bot->command('start', fn (Context $ctx) => $ctx->reply('Hello!'));
+ *     $bot->on('message:photo', fn (Context $ctx) => $ctx->reply('Nice photo'));
  *     $bot->run();                                   // long polling, or:
  *     $status = $bot->handleWebhook($body, $secret); // webhook
  */
@@ -118,7 +118,7 @@ final class Bot
     }
 
     /**
-     * Text handler: exact text, or a regex such as '/^pix (\d+)$/i' ($ctx->match = groups).
+     * Text handler: exact text, or a regex such as '/^pay (\d+)$/i' ($ctx->match = groups).
      */
     public function hears(string $pattern, callable $handler): self
     {

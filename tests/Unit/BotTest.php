@@ -25,14 +25,14 @@ final class BotTest extends TestCase
 
     public function testCommandWithArgumentsAndMention(): void
     {
-        $bot = $this->bot(username: 'pushin_bot');
+        $bot = $this->bot(username: 'example_bot');
         $seen = [];
         $bot->command(['start', 'help'], function (Context $ctx) use (&$seen): void {
             $seen[] = $ctx->match;
         });
 
         $bot->handle($this->text('/start ref_42'));
-        $bot->handle($this->text('/HELP@pushin_bot'));
+        $bot->handle($this->text('/HELP@example_bot'));
         $bot->handle($this->text('/start@other_bot'));
         $bot->handle($this->text('start'));
 
@@ -42,15 +42,15 @@ final class BotTest extends TestCase
 
     public function testMentionFetchesUsernameOnce(): void
     {
-        $this->transport->ok(['username' => 'Pushin_Bot']);
+        $this->transport->ok(['username' => 'Example_Bot']);
         $bot = $this->bot();
         $count = 0;
         $bot->command('start', function () use (&$count): void {
             ++$count;
         });
 
-        $bot->handle($this->text('/start@pushin_bot'));
-        $bot->handle($this->text('/start@pushin_bot'));
+        $bot->handle($this->text('/start@example_bot'));
+        $bot->handle($this->text('/start@example_bot'));
 
         self::assertSame(2, $count);
         self::assertSame(['getMe'], $this->transport->methods());
@@ -75,7 +75,7 @@ final class BotTest extends TestCase
             $log[] = 'unreachable for text';
         });
 
-        $bot->handle($this->text('oi'));
+        $bot->handle($this->text('hi'));
 
         self::assertSame(['before', 'text', 'after'], $log);
     }
@@ -84,27 +84,27 @@ final class BotTest extends TestCase
     {
         $bot = $this->bot();
         $matches = [];
-        $bot->hears('Saldo', function (Context $ctx) use (&$matches): void {
+        $bot->hears('Balance', function (Context $ctx) use (&$matches): void {
             $matches[] = $ctx->match;
         });
-        $bot->hears('/^pix (\d+)$/i', function (Context $ctx) use (&$matches): void {
+        $bot->hears('/^pay (\d+)$/i', function (Context $ctx) use (&$matches): void {
             $matches[] = $ctx->match;
         });
 
-        $bot->handle($this->text('Saldo'));
-        $bot->handle($this->text('PIX 150'));
+        $bot->handle($this->text('Balance'));
+        $bot->handle($this->text('PAY 150'));
         $bot->handle($this->text('saldo'));
 
-        self::assertSame(['Saldo', ['PIX 150', '150']], $matches);
+        self::assertSame(['Balance', ['PAY 150', '150']], $matches);
     }
 
     public function testCallbackQueryAnswerAndEdit(): void
     {
         $bot = $this->bot();
         $bot->callbackQuery('/^approve:(\d+)$/', function (Context $ctx): void {
-            $ctx->answer('Aprovado');
+            $ctx->answer('Approved');
             self::assertIsArray($ctx->match);
-            $ctx->edit('Pedido ' . ($ctx->match[1] ?? '') . ' aprovado');
+            $ctx->edit('Order ' . ($ctx->match[1] ?? '') . ' approved');
         });
 
         $bot->handle([
@@ -113,13 +113,13 @@ final class BotTest extends TestCase
                 'id' => 'cb1',
                 'from' => ['id' => 9],
                 'data' => 'approve:77',
-                'message' => ['message_id' => 3, 'chat' => ['id' => 9, 'type' => 'private'], 'text' => 'Pedido 77'],
+                'message' => ['message_id' => 3, 'chat' => ['id' => 9, 'type' => 'private'], 'text' => 'Order 77'],
             ],
         ]);
 
         self::assertSame(['answerCallbackQuery', 'editMessageText'], $this->transport->methods());
-        self::assertSame(['callback_query_id' => 'cb1', 'text' => 'Aprovado'], $this->transport->params(0));
-        self::assertSame(['chat_id' => 9, 'message_id' => 3, 'text' => 'Pedido 77 aprovado'], $this->transport->params(1));
+        self::assertSame(['callback_query_id' => 'cb1', 'text' => 'Approved'], $this->transport->params(0));
+        self::assertSame(['chat_id' => 9, 'message_id' => 3, 'text' => 'Order 77 approved'], $this->transport->params(1));
     }
 
     public function testReplyKeepsForumTopic(): void
@@ -127,7 +127,7 @@ final class BotTest extends TestCase
         $bot = $this->bot();
         $bot->on('message', fn (Context $ctx) => $ctx->reply('ok', ['parse_mode' => 'HTML']));
 
-        $update = $this->text('oi', chatId: -1001);
+        $update = $this->text('hi', chatId: -1001);
         self::assertIsArray($update['message']);
         $update['message']['is_topic_message'] = true;
         $update['message']['message_thread_id'] = 12;
@@ -178,42 +178,42 @@ final class BotTest extends TestCase
         $bot = $this->bot();
         $result = null;
         $bot->scene(
-            'saque',
+            'withdraw',
             function (Context $ctx, Scene $scene): void {
-                $ctx->reply('Qual valor?');
+                $ctx->reply('How much?');
                 $scene->next();
             },
             function (Context $ctx, Scene $scene): void {
                 $value = (int) $ctx->text();
                 if ($value <= 0) {
-                    $ctx->reply('Valor inválido');
+                    $ctx->reply('Invalid amount');
 
                     return;
                 }
-                $scene->data['valor'] = $value;
-                $ctx->reply('Chave Pix?');
+                $scene->data['amount'] = $value;
+                $ctx->reply('Destination?');
                 $scene->next();
             },
             function (Context $ctx, Scene $scene) use (&$result): void {
-                $result = $scene->data + ['chave' => $ctx->text()];
+                $result = $scene->data + ['destination' => $ctx->text()];
                 $scene->leave();
             },
         );
-        $bot->command('saque', fn (Context $ctx) => $ctx->enter('saque', ['origem' => 'cmd']));
+        $bot->command('withdraw', fn (Context $ctx) => $ctx->enter('withdraw', ['source' => 'cmd']));
         $outside = 0;
         $bot->on('message', function () use (&$outside): void {
             ++$outside;
         });
 
-        $bot->handle($this->text('/saque'));
+        $bot->handle($this->text('/withdraw'));
         $bot->handle($this->text('abc'));
         $bot->handle($this->text('150'));
-        $bot->handle($this->text('chave@pix.com'));
-        $bot->handle($this->text('depois'));
+        $bot->handle($this->text('alice@example.com'));
+        $bot->handle($this->text('after'));
 
-        self::assertSame(['origem' => 'cmd', 'valor' => 150, 'chave' => 'chave@pix.com'], $result);
+        self::assertSame(['source' => 'cmd', 'amount' => 150, 'destination' => 'alice@example.com'], $result);
         self::assertSame(1, $outside, 'only the update after the scene reaches the middleware');
-        self::assertSame(['Qual valor?', 'Valor inválido', 'Chave Pix?'], array_map(
+        self::assertSame(['How much?', 'Invalid amount', 'Destination?'], array_map(
             fn (int $i): mixed => $this->transport->params($i)['text'] ?? null,
             [0, 1, 2],
         ));
@@ -251,17 +251,17 @@ final class BotTest extends TestCase
 
     public function testWebhookChecksSecretAndBody(): void
     {
-        $bot = $this->bot(secret: 'segredo_123');
+        $bot = $this->bot(secret: 'secret_123');
         $handled = 0;
         $bot->on('message', function () use (&$handled): void {
             ++$handled;
         });
-        $body = (string) json_encode($this->text('oi'));
+        $body = (string) json_encode($this->text('hi'));
 
         self::assertSame(401, $bot->handleWebhook($body, null));
-        self::assertSame(401, $bot->handleWebhook($body, 'errado'));
-        self::assertSame(400, $bot->handleWebhook('{nope', 'segredo_123'));
-        self::assertSame(200, $bot->handleWebhook($body, 'segredo_123'));
+        self::assertSame(401, $bot->handleWebhook($body, 'wrong'));
+        self::assertSame(400, $bot->handleWebhook('{nope', 'secret_123'));
+        self::assertSame(200, $bot->handleWebhook($body, 'secret_123'));
         self::assertSame(1, $handled);
     }
 
@@ -271,7 +271,7 @@ final class BotTest extends TestCase
         $bot->on('message', fn () => throw new \RuntimeException('boom'));
         $log = ini_set('error_log', '/dev/null');
 
-        self::assertSame(200, $bot->handleWebhook((string) json_encode($this->text('oi'))));
+        self::assertSame(200, $bot->handleWebhook((string) json_encode($this->text('hi'))));
         ini_set('error_log', (string) $log);
     }
 
@@ -329,7 +329,7 @@ final class BotTest extends TestCase
         $message = [
             'message_id' => ++$this->updateId,
             'chat' => ['id' => $chatId, 'type' => $chatId > 0 ? 'private' : 'supergroup'],
-            'from' => ['id' => 99, 'first_name' => 'Ana'],
+            'from' => ['id' => 99, 'first_name' => 'Alice'],
             'text' => $text,
         ];
         if (preg_match('/^\/[A-Za-z0-9_]+(@\w+)?/', $text, $command) === 1) {

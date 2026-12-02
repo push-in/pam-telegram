@@ -7,7 +7,7 @@ namespace Pam\Telegram\Keyboard;
 /**
  * Custom reply keyboard shown in place of the user's keyboard.
  *
- *     Keyboard::make()->text('Saldo')->text('Extrato')->row()->requestContact('Enviar telefone')->resized()
+ *     Keyboard::make()->text('Balance')->text('History')->row()->requestContact('Share phone')->resized()
  */
 final class Keyboard implements \JsonSerializable
 {

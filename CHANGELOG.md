@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 - 2026-12-02
+
+- README: PAM-first quick start (install PAM, `pam composer require`, `pam bot.php`) following the ecosystem layout.
+- Tests, fixtures and docblocks use English, app-neutral examples.
+
 ## 0.1.0 - 2026-12-02
 
 First release.

@@ -22,15 +22,15 @@ final class ApiTest extends TestCase
         $transport = (new FakeTransport())->ok(['message_id' => 7]);
         $api = new Api(self::TOKEN, $transport);
 
-        $result = $api->sendMessage(chat_id: 42, text: 'Olá', reply_markup: InlineKeyboard::make()->text('Sim', 'yes'), parse_mode: null);
+        $result = $api->sendMessage(chat_id: 42, text: 'Hello', reply_markup: InlineKeyboard::make()->text('Yes', 'yes'), parse_mode: null);
 
         self::assertSame(['message_id' => 7], $result);
         self::assertSame('https://api.telegram.org/bot' . self::TOKEN . '/sendMessage', $transport->requests[0]['url']);
         self::assertSame('application/json', $transport->requests[0]['headers']['content-type']);
         self::assertSame([
             'chat_id' => 42,
-            'text' => 'Olá',
-            'reply_markup' => ['inline_keyboard' => [[['text' => 'Sim', 'callback_data' => 'yes']]]],
+            'text' => 'Hello',
+            'reply_markup' => ['inline_keyboard' => [[['text' => 'Yes', 'callback_data' => 'yes']]]],
         ], $transport->params());
     }
 
@@ -47,7 +47,7 @@ final class ApiTest extends TestCase
     public function testPositionalArgumentsAreRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        (new Api(self::TOKEN, new FakeTransport()))->sendMessage(42, 'oi');
+        (new Api(self::TOKEN, new FakeTransport()))->sendMessage(42, 'hi');
     }
 
     public function testInvalidMethodAndTokenAreRejected(): void
