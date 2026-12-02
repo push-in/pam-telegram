@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 - 2026-12-02
+
+- Stop long polling gracefully on `Ctrl+C` (SIGINT) and SIGTERM under the PAM runtime. `run()` only trapped
+  signals when `PHP_SAPI` was `cli`, but `pam bot.php` runs as `embed`, so the bot died without confirming the
+  updates it had handled. It now uses the runtime signal API (`Pam\Async\onSignal()`) when available and pcntl on
+  plain PHP, and leaves signals alone inside a PAM request and under PHP-FPM.
+- The first signal hands SIGINT/SIGTERM back to their previous handlers, so a second `Ctrl+C` quits at once.
+
 ## 0.1.1 - 2026-12-02
 
 - README: PAM-first quick start (install PAM, `pam composer require`, `pam bot.php`) following the ecosystem layout.

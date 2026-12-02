@@ -38,4 +38,16 @@ namespace Pam\Async {
     function delay(float $seconds): void
     {
     }
+
+    final class SignalWatcher
+    {
+        public function cancel(): void
+        {
+        }
+    }
+
+    /** @param callable(int, mixed): void $handler */
+    function onSignal(int $signal, callable $handler): SignalWatcher
+    {
+    }
 }

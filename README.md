@@ -97,8 +97,11 @@ pam bot.php
 
 Send `/start` to your bot. `run()` uses long polling: no public URL, no open
 port. Telegram holds each request open for 30 seconds, so an idle bot uses no
-CPU. `Ctrl+C` (or `SIGTERM`) stops it cleanly and confirms the updates it
-already handled, so a restart never processes them twice.
+CPU. `Ctrl+C` (or `SIGTERM`) stops it cleanly, under `pam` and on CLI PHP with
+pcntl: the bot finishes the update in hand (or the long poll in flight, at most
+30 seconds), confirms the updates it already handled so a restart never
+processes them twice, and returns from `run()`. Press `Ctrl+C` again to quit
+at once.
 
 ## What's included
 

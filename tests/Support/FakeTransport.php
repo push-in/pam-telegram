@@ -12,7 +12,7 @@ final class FakeTransport implements Transport
 {
     /** @var list<array{method: string, url: string, headers: array<string, string>, body: string, timeout: float}> */
     public array $requests = [];
-    /** @var list<Response|TransportException> */
+    /** @var list<Response|TransportException|\Closure(): Response> */
     private array $queue = [];
 
     /** Queue a successful Bot API result. */
@@ -43,12 +43,27 @@ final class FakeTransport implements Transport
         return $this;
     }
 
+    /**
+     * Queue a callback that runs while the request is in flight (to send a signal, for example) and returns the response.
+     *
+     * @param \Closure(): Response $callback
+     */
+    public function during(\Closure $callback): self
+    {
+        $this->queue[] = $callback;
+
+        return $this;
+    }
+
     public function request(string $method, string $url, array $headers, string $body, float $timeout, int $maxResponseBytes): Response
     {
         $this->requests[] = compact('method', 'url', 'headers', 'body', 'timeout');
         $next = array_shift($this->queue) ?? new Response(200, '{"ok":true,"result":true}');
         if ($next instanceof TransportException) {
             throw $next;
+        }
+        if ($next instanceof \Closure) {
+            return $next();
         }
 
         return $next;

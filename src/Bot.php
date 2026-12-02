@@ -238,7 +238,8 @@ final class Bot
     }
 
     /**
-     * Long polling. Blocks until stop(), SIGINT/SIGTERM (CLI with pcntl) or $shouldStop() returns true.
+     * Long polling. Blocks until stop(), SIGINT/SIGTERM or $shouldStop() returns true. Signals are
+     * trapped under the PAM runtime (`pam bot.php`) and on CLI PHP with pcntl; a second Ctrl+C quits at once.
      * Telegram holds each request open for $timeout seconds, so an idle bot costs nothing.
      *
      * @param list<string> $allowedUpdates empty = Telegram's default set
@@ -466,27 +467,22 @@ final class Bot
         }
     }
 
-    /** @return \Closure(): void */
+    /**
+     * The first SIGINT/SIGTERM stops polling after the current getUpdates returns and gives the signals
+     * back to their previous handlers, so a second Ctrl+C quits at once.
+     *
+     * @return \Closure(): void
+     */
     private function trapSignals(): \Closure
     {
-        if (PHP_SAPI !== 'cli' || !\function_exists('pcntl_signal') || !\function_exists('pcntl_async_signals')) {
-            return static function (): void {
-            };
-        }
-        $async = pcntl_async_signals(true);
-        $previous = [SIGINT => pcntl_signal_get_handler(SIGINT), SIGTERM => pcntl_signal_get_handler(SIGTERM)];
-        $stop = function (): void {
+        $restore = static function (): void {
+        };
+        $restore = Signals::trap(function () use (&$restore): void {
             $this->stop();
-        };
-        pcntl_signal(SIGINT, $stop);
-        pcntl_signal(SIGTERM, $stop);
+            $restore();
+        });
 
-        return static function () use ($previous, $async): void {
-            foreach ($previous as $signal => $handler) {
-                pcntl_signal($signal, $handler);
-            }
-            pcntl_async_signals($async);
-        };
+        return $restore;
     }
 
     private static function isRegex(string $pattern): bool
