@@ -1,0 +1,62 @@
+{
+    "name": "pushinbr/pam-telegram",
+    "description": "Telegram Bot API framework for PHP: middleware, commands, sessions, wizard scenes, long polling and webhooks. Built for the PAM runtime, works anywhere.",
+    "type": "library",
+    "license": "Apache-2.0",
+    "keywords": [
+        "pam",
+        "php",
+        "telegram",
+        "telegram-bot",
+        "bot-api",
+        "bot"
+    ],
+    "homepage": "https://github.com/push-in/pam-telegram",
+    "support": {
+        "issues": "https://github.com/push-in/pam-telegram/issues",
+        "source": "https://github.com/push-in/pam-telegram"
+    },
+    "require": {
+        "php": "^8.3"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^11.5",
+        "psr/simple-cache": "^3.0"
+    },
+    "suggest": {
+        "ext-curl": "Reuses keep-alive connections to the Bot API outside a PAM request Fiber.",
+        "psr/simple-cache": "Shares bot sessions between PHP-FPM workers through any PSR-16 cache (Laravel, Symfony, Nimbus)."
+    },
+    "autoload": {
+        "psr-4": {
+            "Pam\\Telegram\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Pam\\Telegram\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "archive": {
+        "exclude": [
+            "/.github",
+            "/.phpstan-cache",
+            "/.phpunit.cache",
+            "/stubs",
+            "/tests",
+            "/vendor"
+        ]
+    },
+    "scripts": {
+        "analyse": "phpstan analyse --configuration=phpstan.neon --memory-limit=1G",
+        "test": "phpunit --configuration=phpunit.xml",
+        "verify": [
+            "@analyse",
+            "@test"
+        ]
+    }
+}

@@ -1,0 +1,41 @@
+<?php
+
+// Minimal signatures of the PAM runtime (provided by the `pam` binary, not by Composer).
+
+namespace Pam\Http {
+    final class ClientResponse
+    {
+        public int $status;
+        public string $body;
+    }
+
+    final class Client
+    {
+        public function __construct(
+            float $timeout = 30.0,
+            int $maxResponseBytes = 16 * 1024 * 1024,
+            int $maxHeaderBytes = 64 * 1024,
+            int $maxRedirects = 5,
+            bool $verifyTls = true,
+        ) {
+        }
+
+        /** @param array<string, string|list<string>> $headers */
+        public function request(string $method, string $url, array $headers = [], string $body = ''): ClientResponse
+        {
+        }
+    }
+}
+
+namespace Pam\Async {
+    final class NativeOperation
+    {
+        public static function available(): bool
+        {
+        }
+    }
+
+    function delay(float $seconds): void
+    {
+    }
+}

@@ -1,0 +1,10 @@
+parameters:
+    level: 9
+    paths:
+        - src
+        - tests
+    stubFiles:
+        - stubs/pam.stub
+    scanFiles:
+        - stubs/pam.stub
+    tmpDir: .phpstan-cache

@@ -1,0 +1,9 @@
+PAM Telegram
+Copyright 2026 Push-in
+
+The developer-facing API (middleware composer, filter queries, context helpers)
+is inspired by grammY, https://grammy.dev, Copyright 2021 KnorpelSenf,
+licensed under MIT. No grammY source code is included.
+
+PAM Telegram is not affiliated with, authorized by, maintained by, sponsored by,
+or endorsed by Telegram FZ-LLC or Telegram Messenger Inc.
