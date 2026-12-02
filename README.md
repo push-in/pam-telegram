@@ -21,6 +21,13 @@ process alive, so sessions and conversations live in memory, the connection to
 Telegram is reused and an idle bot costs nothing. The package has no Composer
 dependencies and also runs on PHP-FPM, Laravel, Symfony or a plain script.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/push-in/pam-telegram/main/docs/bot-chats.svg" alt="Two Telegram chats with a bot: commands with an inline Refresh button, and a multi-step transfer scene" width="764">
+</p>
+
+Want your own account instead of a bot (log in by QR, read and send as you)? Use
+[`pushinbr/pam-telegram-web`](https://github.com/push-in/pam-telegram-web).
+
 ## Start here
 
 ### 1. Install PAM

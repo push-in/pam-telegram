@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="764" height="612" viewBox="-28 -12 764 612" role="img" aria-label="Telegram bot conversations built with PAM Telegram"><rect x="-28" y="-12" width="764" height="612" rx="16" fill="#0d1117"/><g transform="translate(0 0)" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,'DejaVu Sans',sans-serif">
+<rect width="340" height="560" rx="28" fill="#0e1621" stroke="#2b3a4a" stroke-width="2"/>
+<path d="M0 28a28 28 0 0 1 28-28h284a28 28 0 0 1 28 28v44H0z" fill="#17212b"/>
+<circle cx="38" cy="44" r="18" fill="#5288c1"/><text x="38" y="50" fill="#fff" font-size="16" font-weight="bold" text-anchor="middle">A</text>
+<text x="66" y="40" fill="#fff" font-size="15" font-weight="600">Acme Bank Bot</text>
+<text x="66" y="58" fill="#6d7f8f" font-size="12">bot</text>
+<rect x="254.4" y="92" width="69.6" height="36" rx="14" fill="#2b5278"/><text x="266.4" y="115" fill="#79b8ff" font-size="14">/start</text>
+<rect x="16" y="134" width="160.79999999999998" height="36" rx="14" fill="#182533"/><text x="28" y="157" fill="#fff" font-size="14">Hi! Send /balance.</text>
+<rect x="239.2" y="176" width="84.8" height="36" rx="14" fill="#2b5278"/><text x="251.2" y="199" fill="#79b8ff" font-size="14">/balance</text>
+<rect x="16" y="218" width="227.6" height="36" rx="14" fill="#182533"/><text x="28" y="241" fill="#fff" font-size="14">Your balance: $151.00</text>
+<text x="233.6" y="242" fill="#6d8eaa" font-size="11" text-anchor="end">edited</text>
+<rect x="16.0" y="260" width="308.0" height="36" rx="10" fill="#2b5278" fill-opacity=".55"/><text x="170.0" y="283" fill="#fff" font-size="14" font-weight="500" text-anchor="middle">Refresh</text>
+<rect x="246.8" y="306" width="77.19999999999999" height="36" rx="14" fill="#2b5278"/><text x="258.8" y="329" fill="#fff" font-size="14">📷 Photo</text>
+<rect x="16" y="348" width="107.6" height="36" rx="14" fill="#182533"/><text x="28" y="371" fill="#fff" font-size="14">Nice photo!</text>
+<rect x="90.0" y="498" width="160" height="34" rx="17" fill="#000" fill-opacity=".7"/><text x="170.0" y="520" fill="#fff" font-size="13" text-anchor="middle">Updated</text>
+
+<text x="170.0" y="594" fill="#8b949e" font-size="14" text-anchor="middle">bot.php: commands, inline keyboard, callbacks</text></g><g transform="translate(368 0)" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,'DejaVu Sans',sans-serif">
+<rect width="340" height="560" rx="28" fill="#0e1621" stroke="#2b3a4a" stroke-width="2"/>
+<path d="M0 28a28 28 0 0 1 28-28h284a28 28 0 0 1 28 28v44H0z" fill="#17212b"/>
+<circle cx="38" cy="44" r="18" fill="#5288c1"/><text x="38" y="50" fill="#fff" font-size="16" font-weight="bold" text-anchor="middle">A</text>
+<text x="66" y="40" fill="#fff" font-size="15" font-weight="600">Acme Bank Bot</text>
+<text x="66" y="58" fill="#6d7f8f" font-size="12">bot</text>
+<rect x="231.60000000000002" y="92" width="92.39999999999999" height="36" rx="14" fill="#2b5278"/><text x="243.60000000000002" y="115" fill="#79b8ff" font-size="14">/transfer</text>
+<rect x="16" y="134" width="92.39999999999999" height="36" rx="14" fill="#182533"/><text x="28" y="157" fill="#fff" font-size="14">How much?</text>
+<rect x="260" y="176" width="64" height="36" rx="14" fill="#2b5278"/><text x="272" y="199" fill="#fff" font-size="14">lots</text>
+<rect x="16" y="218" width="221.6" height="36" rx="14" fill="#182533"/><text x="28" y="241" fill="#fff" font-size="14">Invalid amount, try again.</text>
+<rect x="260" y="260" width="64" height="36" rx="14" fill="#2b5278"/><text x="272" y="283" fill="#fff" font-size="14">25</text>
+<rect x="16" y="302" width="84.8" height="36" rx="14" fill="#182533"/><text x="28" y="325" fill="#fff" font-size="14">To whom?</text>
+<rect x="260" y="344" width="64" height="36" rx="14" fill="#2b5278"/><text x="272" y="367" fill="#fff" font-size="14">@ana</text>
+<rect x="16" y="386" width="176.0" height="36" rx="14" fill="#182533"/><text x="28" y="409" fill="#fff" font-size="14">Sending $25 to @ana.</text>
+<rect x="12" y="502" width="316" height="44" rx="22" fill="#17212b"/><text x="32" y="530" fill="#6d7f8f" font-size="14">Message</text>
+<text x="170.0" y="594" fill="#8b949e" font-size="14" text-anchor="middle">Scenes: a multi-step conversation</text></g></svg>
