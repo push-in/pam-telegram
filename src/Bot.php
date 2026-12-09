@@ -16,8 +16,8 @@ use Pam\Telegram\Transport\Transport;
  *     $bot = new Bot(getenv('TELEGRAM_TOKEN'));
  *     $bot->command('start', fn (Context $ctx) => $ctx->reply('Hello!'));
  *     $bot->on('message:photo', fn (Context $ctx) => $ctx->reply('Nice photo'));
- *     $bot->run();                                   // long polling, or:
- *     $status = $bot->handleWebhook($body, $secret); // webhook
+ *     $bot->run();                                   // long polling, or a webhook:
+ *     $status = $bot->handleWebhook($body, $secretHeader); // needs webhookSecret
  */
 final class Bot
 {
@@ -37,10 +37,16 @@ final class Bot
     private \Closure $sessionKey;
     private \Closure $sleep;
     private bool $running = false;
+    /** Index of the first handler (on, command, hears, callbackQuery): scene steps run there. */
+    private ?int $firstHandler = null;
+    private bool $warnedUnsigned = false;
 
     /**
      * @param SessionStore|false|null $sessions null = in-memory store, false = no sessions
      * @param ?\Closure(Context): ?string $sessionKey defaults to the chat id
+     * @param ?string $webhookSecret checked on every webhook update; see generateWebhookSecret()
+     * @param bool $allowUnsignedWebhook accept webhook updates without a secret: anyone who
+     *                                   knows the URL can then forge them
      */
     public function __construct(
         #[\SensitiveParameter] string|Api $token,
@@ -51,6 +57,7 @@ final class Bot
         #[\SensitiveParameter] private readonly ?string $webhookSecret = null,
         private readonly float $sceneTtl = 900.0,
         ?\Closure $sleep = null,
+        private readonly bool $allowUnsignedWebhook = false,
     ) {
         $this->sleep = $sleep ?? Sleep::default();
         $this->api = $token instanceof Api ? $token : new Api($token, $transport, sleep: $this->sleep);
@@ -65,8 +72,16 @@ final class Bot
         }
     }
 
+    /** A webhook secret for setWebhook() and handleWebhook(): 32 random bytes, in hex. */
+    public static function generateWebhookSecret(): string
+    {
+        return bin2hex(random_bytes(32));
+    }
+
     /**
      * Adds middleware: fn (Context $ctx, Closure $next). Call $next() to continue the chain.
+     * Middleware added before the first handler (on, command, hears, callbackQuery) also
+     * runs before scene steps, so it can guard them.
      */
     public function use(callable $middleware): self
     {
@@ -85,7 +100,7 @@ final class Bot
         $filters = (array) $filter;
         $handler = \Closure::fromCallable($handler);
 
-        return $this->use(static function (Context $ctx, \Closure $next) use ($filters, $handler): mixed {
+        return $this->handler(static function (Context $ctx, \Closure $next) use ($filters, $handler): mixed {
             foreach ($filters as $query) {
                 if (Filter::matches($ctx->update, $query)) {
                     return $handler($ctx, $next);
@@ -106,7 +121,7 @@ final class Bot
         $names = array_map(static fn (string $name): string => strtolower(ltrim($name, '/')), (array) $names);
         $handler = \Closure::fromCallable($handler);
 
-        return $this->use(function (Context $ctx, \Closure $next) use ($names, $handler): mixed {
+        return $this->handler(function (Context $ctx, \Closure $next) use ($names, $handler): mixed {
             $command = $ctx->command();
             if ($command === null || !in_array($command['name'], $names, true) || !$this->addressedToMe($command['mention'])) {
                 return $next();
@@ -134,8 +149,11 @@ final class Bot
     }
 
     /**
-     * Registers a wizard scene. Enter it with $ctx->enter($name); step 0 runs at once,
-     * each later update of that chat goes to the current step: fn (Context $ctx, Scene $scene).
+     * Registers a wizard scene. Enter it with $ctx->enter($name); step 0 runs at once, and each
+     * later update of the member who entered it, in that chat, goes to the current step:
+     * fn (Context $ctx, Scene $scene). Steps run after the middleware added before the first
+     * handler. Updates of other members go to the handlers, unless the scene was entered with
+     * $ctx->enter($name, shared: true).
      */
     public function scene(string $name, callable ...$steps): self
     {
@@ -148,8 +166,8 @@ final class Bot
     }
 
     /**
-     * Commands that abort any scene (default /cancel). The update then continues
-     * through the middleware, so a /cancel handler can still answer.
+     * Commands that abort the scene of the member who sends them (default /cancel). The
+     * update then continues through the handlers, so a /cancel handler can still answer.
      *
      * @param list<string> $commands
      */
@@ -184,9 +202,7 @@ final class Bot
         }
 
         try {
-            if (!$this->runScene($ctx)) {
-                $this->runChain($ctx, 0);
-            }
+            $this->runChain($ctx, 0);
         } catch (\Throwable $error) {
             if ($this->errorHandler === null) {
                 throw $error;
@@ -202,15 +218,20 @@ final class Bot
     }
 
     /**
-     * Webhook entry point. Returns the HTTP status to answer with. Handler errors
-     * still answer 200, so Telegram does not redeliver the update in a loop.
+     * Webhook entry point. Returns the HTTP status to answer with: 401 without the right
+     * X-Telegram-Bot-Api-Secret-Token, and for every update when the bot has no
+     * webhookSecret (unless allowUnsignedWebhook). Handler errors still answer 200, so
+     * Telegram does not redeliver the update in a loop.
      */
-    public function handleWebhook(string $body, ?string $secretToken = null): int
+    public function handleWebhook(string $body, #[\SensitiveParameter] ?string $secretToken = null): int
     {
-        if (
-            $this->webhookSecret !== null
-            && ($secretToken === null || !hash_equals($this->webhookSecret, $secretToken))
-        ) {
+        if ($this->webhookSecret === null) {
+            if (!$this->allowUnsignedWebhook) {
+                $this->warnUnsignedWebhook();
+
+                return 401;
+            }
+        } elseif ($secretToken === null || !hash_equals($this->webhookSecret, $secretToken)) {
             return 401;
         }
         try {
@@ -228,13 +249,26 @@ final class Bot
     }
 
     /**
-     * Points Telegram at your webhook URL, with the configured secret.
+     * Points Telegram at your webhook URL, with the bot's webhookSecret.
      *
      * @param array<string, mixed> $extra allowed_updates, max_connections, drop_pending_updates…
      */
     public function setWebhook(string $url, array $extra = []): mixed
     {
-        return $this->api->call('setWebhook', ['url' => $url, 'secret_token' => $this->webhookSecret] + $extra);
+        if ($this->webhookSecret === null && !$this->allowUnsignedWebhook) {
+            throw new \LogicException(
+                'setWebhook() needs a secret: pass webhookSecret to the Bot (Bot::generateWebhookSecret() makes one), '
+                . 'or allowUnsignedWebhook: true to accept forged updates.',
+            );
+        }
+        if (array_key_exists('secret_token', $extra) && $extra['secret_token'] !== $this->webhookSecret) {
+            throw new \InvalidArgumentException(
+                'Pass the webhook secret to the Bot as webhookSecret, not as secret_token: handleWebhook() checks that one.',
+            );
+        }
+        $secret = $this->webhookSecret === null ? [] : ['secret_token' => $this->webhookSecret];
+
+        return $this->api->call('setWebhook', ['url' => $url] + $secret + $extra);
     }
 
     /**
@@ -329,7 +363,7 @@ final class Bot
      *
      * @param array<string, mixed> $data
      */
-    public function enterScene(Context $ctx, string $name, array $data): void
+    public function enterScene(Context $ctx, string $name, array $data, bool $shared = false): void
     {
         if (!isset($this->scenes[$name])) {
             throw new \InvalidArgumentException("Scene {$name} is not registered.");
@@ -337,7 +371,15 @@ final class Bot
         if ($this->sessions === null || ($this->sessionKey)($ctx) === null) {
             throw new \LogicException('Scenes need sessions and an update with a chat.');
         }
-        $state = ['id' => bin2hex(random_bytes(6)), 'name' => $name, 'step' => 0, 'data' => $data, 'expires' => 0.0];
+        $state = [
+            'id' => bin2hex(random_bytes(6)),
+            'name' => $name,
+            'step' => 0,
+            'data' => $data,
+            'expires' => 0.0,
+            // The member it belongs to; null = anyone in the chat (shared, or no sender).
+            'user' => $shared ? null : $ctx->userId(),
+        ];
         $ctx->session[self::SCENE_KEY] = $state;
         $this->runStep($ctx, $state);
     }
@@ -357,10 +399,16 @@ final class Bot
             || !is_float($state['expires'] ?? null) && !is_int($state['expires'] ?? null)
             || $state['expires'] < microtime(true)
             || !isset($this->scenes[$state['name']][$state['step']])
+            // saved by 0.1.x, which did not record the member: end it rather than share it
+            || !array_key_exists('user', $state)
+            || $state['user'] !== null && !is_int($state['user'])
         ) {
             unset($ctx->session[self::SCENE_KEY]);
 
             return false;
+        }
+        if ($state['user'] !== null && $ctx->userId() !== $state['user']) {
+            return false; // another member: the handlers get the update, the scene stays
         }
         $command = $ctx->command();
         if ($command !== null && in_array($command['name'], $this->cancelCommands, true)) {
@@ -368,13 +416,13 @@ final class Bot
 
             return false;
         }
-        /** @var array{id: string, name: string, step: int, data: array<string, mixed>, expires: float|int} $state */
+        /** @var array{id: string, name: string, step: int, data: array<string, mixed>, expires: float|int, user: ?int} $state */
         $this->runStep($ctx, $state);
 
         return true;
     }
 
-    /** @param array{id: string, name: string, step: int, data: array<string, mixed>, expires: float|int} $state */
+    /** @param array{id: string, name: string, step: int, data: array<string, mixed>, expires: float|int, user: ?int} $state */
     private function runStep(Context $ctx, array $state): void
     {
         $steps = $this->scenes[$state['name']];
@@ -404,6 +452,11 @@ final class Bot
 
     private function runChain(Context $ctx, int $index): mixed
     {
+        // An active scene takes the update where the handlers start: after the middleware
+        // added before them (authorization, bans, rate limits), before any handler.
+        if ($index === ($this->firstHandler ?? count($this->middleware)) && $this->runScene($ctx)) {
+            return null;
+        }
         $middleware = $this->middleware[$index] ?? null;
         if ($middleware === null) {
             return null;
@@ -420,13 +473,22 @@ final class Bot
         });
     }
 
+    /** Adds a handler: middleware that marks where scene steps run. */
+    private function handler(\Closure $handler): self
+    {
+        $this->firstHandler ??= count($this->middleware);
+        $this->middleware[] = $handler;
+
+        return $this;
+    }
+
     /** @param \Closure(Context, \Closure(): mixed): mixed|callable $handler */
     private function matching(string $pattern, callable $handler, \Closure $subject): self
     {
         $regex = self::isRegex($pattern);
         $handler = \Closure::fromCallable($handler);
 
-        return $this->use(static function (Context $ctx, \Closure $next) use ($pattern, $regex, $handler, $subject): mixed {
+        return $this->handler(static function (Context $ctx, \Closure $next) use ($pattern, $regex, $handler, $subject): mixed {
             $value = $subject($ctx);
             if (!is_string($value)) {
                 return $next();
@@ -444,6 +506,18 @@ final class Bot
 
             return $handler($ctx, $next);
         });
+    }
+
+    private function warnUnsignedWebhook(): void
+    {
+        if ($this->warnedUnsigned) {
+            return;
+        }
+        $this->warnedUnsigned = true;
+        error_log(
+            '[pam-telegram] handleWebhook() answers 401 to every update: the Bot has no webhookSecret. Pass one '
+            . '(Bot::generateWebhookSecret()) and call setWebhook() again, or allowUnsignedWebhook: true.',
+        );
     }
 
     private function addressedToMe(?string $mention): bool

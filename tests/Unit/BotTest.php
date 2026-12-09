@@ -212,7 +212,7 @@ final class BotTest extends TestCase
         $bot->handle($this->text('after'));
 
         self::assertSame(['source' => 'cmd', 'amount' => 150, 'destination' => 'alice@example.com'], $result);
-        self::assertSame(1, $outside, 'only the update after the scene reaches the middleware');
+        self::assertSame(1, $outside, 'only the update after the scene reaches the handlers');
         self::assertSame(['How much?', 'Invalid amount', 'Destination?'], array_map(
             fn (int $i): mixed => $this->transport->params($i)['text'] ?? null,
             [0, 1, 2],
@@ -267,12 +267,159 @@ final class BotTest extends TestCase
 
     public function testWebhookSwallowsHandlerErrors(): void
     {
-        $bot = $this->bot();
+        $bot = $this->bot(secret: 'secret_123');
         $bot->on('message', fn () => throw new \RuntimeException('boom'));
         $log = ini_set('error_log', '/dev/null');
 
-        self::assertSame(200, $bot->handleWebhook((string) json_encode($this->text('hi'))));
+        self::assertSame(200, $bot->handleWebhook((string) json_encode($this->text('hi')), 'secret_123'));
         ini_set('error_log', (string) $log);
+    }
+
+    public function testWebhookWithoutSecretRefusesEveryUpdate(): void
+    {
+        // Anyone who knows the URL could forge from.id or successful_payment.
+        $handled = 0;
+        $count = function () use (&$handled): void {
+            ++$handled;
+        };
+        $bot = $this->bot();
+        $bot->on('message', $count);
+        $body = (string) json_encode($this->text('/admin', userId: 42));
+        $log = ini_set('error_log', '/dev/null');
+        try {
+            self::assertSame(401, $bot->handleWebhook($body, null));
+            self::assertSame(401, $bot->handleWebhook($body, 'anything'));
+        } finally {
+            ini_set('error_log', (string) $log);
+        }
+        self::assertSame(0, $handled);
+
+        $unsigned = new Bot(self::TOKEN, $this->transport, allowUnsignedWebhook: true);
+        $unsigned->on('message', $count);
+        self::assertSame(200, $unsigned->handleWebhook($body));
+        self::assertSame(1, $handled, 'allowUnsignedWebhook: true accepts unsigned updates on purpose');
+    }
+
+    public function testSetWebhookSendsTheBotsSecret(): void
+    {
+        try {
+            $this->bot()->setWebhook('https://example.com/telegram');
+            self::fail('Expected LogicException.');
+        } catch (\LogicException $error) {
+            self::assertStringContainsString('webhookSecret', $error->getMessage());
+        }
+        self::assertSame([], $this->transport->requests);
+
+        $bot = $this->bot(secret: 'secret_123');
+        $bot->setWebhook('https://example.com/telegram', ['drop_pending_updates' => true]);
+        self::assertSame(
+            ['url' => 'https://example.com/telegram', 'secret_token' => 'secret_123', 'drop_pending_updates' => true],
+            $this->transport->params(),
+        );
+        $bot->setWebhook('https://example.com/telegram', ['secret_token' => 'secret_123']);
+        self::assertSame(['url' => 'https://example.com/telegram', 'secret_token' => 'secret_123'], $this->transport->params());
+        try {
+            $bot->setWebhook('https://example.com/telegram', ['secret_token' => 'another_one']);
+            self::fail('A different secret_token must not be dropped silently.');
+        } catch (\InvalidArgumentException) {
+        }
+        self::assertCount(2, $this->transport->requests);
+
+        (new Bot(self::TOKEN, $this->transport, allowUnsignedWebhook: true))->setWebhook('https://example.com/telegram');
+        self::assertSame(['url' => 'https://example.com/telegram'], $this->transport->params());
+    }
+
+    public function testGeneratedWebhookSecret(): void
+    {
+        $secret = Bot::generateWebhookSecret();
+
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/D', $secret);
+        self::assertNotSame($secret, Bot::generateWebhookSecret());
+        $bot = new Bot(self::TOKEN, $this->transport, webhookSecret: $secret);
+        self::assertSame(400, $bot->handleWebhook('{}', $secret), 'the generated secret is accepted');
+    }
+
+    public function testSceneStepsRunAfterTheMiddleware(): void
+    {
+        // The security review's case: only the admin (user 1) passes the middleware,
+        // and the admin opens a transfer in a group. Another member must not drive it.
+        $bot = $this->bot();
+        $steps = [];
+        $middleware = 0;
+        $bot->use(function (Context $ctx, \Closure $next) use (&$middleware): mixed {
+            ++$middleware;
+
+            return $ctx->userId() === 1 ? $next() : null;
+        });
+        $bot->scene(
+            'transfer',
+            function (Context $ctx, Scene $scene) use (&$steps): void {
+                $steps[] = 'ask';
+                $scene->next();
+            },
+            function (Context $ctx, Scene $scene) use (&$steps): void {
+                $steps[] = 'amount ' . $ctx->text();
+                $scene->data['amount'] = $ctx->text();
+                $scene->next();
+            },
+            function (Context $ctx, Scene $scene) use (&$steps): void {
+                $amount = $scene->data['amount'] ?? null;
+                $steps[] = 'confirm ' . $ctx->text() . ' ' . (is_string($amount) ? $amount : '?');
+                $scene->leave();
+            },
+        );
+        $bot->command('transfer', fn (Context $ctx) => $ctx->enter('transfer'));
+
+        $bot->handle($this->text('/transfer', chatId: -100, userId: 1));
+        $bot->handle($this->text('999999', chatId: -100, userId: 2));
+        $bot->handle($this->text('yes', chatId: -100, userId: 2));
+        $bot->handle($this->text('50', chatId: -100, userId: 1));
+        $bot->handle($this->text('yes', chatId: -100, userId: 1));
+
+        self::assertSame(['ask', 'amount 50', 'confirm yes 50'], $steps);
+        self::assertSame(5, $middleware, 'the middleware sees every update, scene steps included');
+    }
+
+    public function testSceneBelongsToTheMemberWhoEnteredIt(): void
+    {
+        $bot = $this->bot();
+        [$steps, $others] = $this->pollScene($bot, shared: false);
+
+        $bot->handle($this->text('/poll', chatId: -100, userId: 1));
+        $bot->handle($this->text('/cancel', chatId: -100, userId: 2));
+        $bot->handle($this->text('from two', chatId: -100, userId: 2));
+        $bot->handle($this->text('from one', chatId: -100, userId: 1));
+
+        self::assertSame(['1 from one'], $steps->getArrayCopy());
+        self::assertSame(['2 /cancel', '2 from two'], $others->getArrayCopy(), 'another member reaches the handlers, not the step');
+    }
+
+    public function testSharedSceneTakesEveryMember(): void
+    {
+        $bot = $this->bot();
+        [$steps] = $this->pollScene($bot, shared: true);
+
+        $bot->handle($this->text('/poll', chatId: -100, userId: 1));
+        $bot->handle($this->text('from two', chatId: -100, userId: 2));
+
+        self::assertSame(['2 from two'], $steps->getArrayCopy());
+    }
+
+    public function testSceneSavedWithoutItsMemberIsDropped(): void
+    {
+        // A scene that 0.1.x saved in the session names no member: it ends, it is not shared.
+        $store = new MemorySessionStore();
+        $store->write('-100', [Bot::SCENE_KEY => [
+            'id' => 'abc123', 'name' => 'poll', 'step' => 1, 'data' => [], 'expires' => microtime(true) + 60,
+        ]]);
+        $bot = new Bot(self::TOKEN, $this->transport, sessions: $store);
+        [$steps, $others] = $this->pollScene($bot, shared: false);
+
+        $bot->handle($this->text('from two', chatId: -100, userId: 2));
+
+        self::assertSame([], $steps->getArrayCopy());
+        self::assertSame(['2 from two'], $others->getArrayCopy());
+        self::assertArrayNotHasKey(Bot::SCENE_KEY, $store->read('-100') ?? []);
     }
 
     public function testLongPollingAdvancesOffsetAndConfirmsOnStop(): void
@@ -318,18 +465,41 @@ final class BotTest extends TestCase
         self::assertSame([1.0, 2.0], $slept);
     }
 
+    /** @return array{\ArrayObject<int, string>, \ArrayObject<int, string>} steps run, and updates the handlers got */
+    private function pollScene(Bot $bot, bool $shared): array
+    {
+        /** @var \ArrayObject<int, string> $steps */
+        $steps = new \ArrayObject();
+        /** @var \ArrayObject<int, string> $others */
+        $others = new \ArrayObject();
+        $bot->scene(
+            'poll',
+            fn (Context $ctx, Scene $scene) => $scene->next(),
+            function (Context $ctx, Scene $scene) use ($steps): void {
+                $steps[] = $ctx->userId() . ' ' . $ctx->text();
+                $scene->leave();
+            },
+        );
+        $bot->command('poll', fn (Context $ctx) => $ctx->enter('poll', shared: $shared));
+        $bot->on('message:text', function (Context $ctx) use ($others): void {
+            $others[] = $ctx->userId() . ' ' . $ctx->text();
+        });
+
+        return [$steps, $others];
+    }
+
     private function bot(?string $username = null, ?string $secret = null): Bot
     {
         return new Bot(self::TOKEN, $this->transport, username: $username, webhookSecret: $secret, sleep: static fn (float $s) => null);
     }
 
     /** @return array<string, mixed> */
-    private function text(string $text, int $chatId = 10): array
+    private function text(string $text, int $chatId = 10, int $userId = 99): array
     {
         $message = [
             'message_id' => ++$this->updateId,
             'chat' => ['id' => $chatId, 'type' => $chatId > 0 ? 'private' : 'supergroup'],
-            'from' => ['id' => 99, 'first_name' => 'Alice'],
+            'from' => ['id' => $userId, 'first_name' => 'Alice'],
             'text' => $text,
         ];
         if (preg_match('/^\/[A-Za-z0-9_]+(@\w+)?/', $text, $command) === 1) {
