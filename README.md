@@ -45,7 +45,7 @@ pam doctor
 ```bash
 mkdir my-bot && cd my-bot
 pam composer init --no-interaction
-pam composer require pushinbr/pam-telegram:^0.1
+pam composer require pushinbr/pam-telegram:^0.2
 ```
 
 ### 3. Get a bot token

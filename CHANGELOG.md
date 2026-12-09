@@ -28,6 +28,8 @@
 
 ### Upgrading
 
+- Require `pushinbr/pam-telegram:^0.2`. In Composer, `^0.1` means `>=0.1.0 <0.2.0`, so a project that requires
+  `^0.1` stays on 0.1.3, which accepts forged updates, even after `composer update`.
 - A webhook bot without a `webhookSecret` answers `401` to every update. Make a secret with
   `Bot::generateWebhookSecret()`, pass it to the `Bot` as `webhookSecret`, and call `setWebhook()` again so
   Telegram sends it.
