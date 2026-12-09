@@ -8,6 +8,7 @@ use Pam\Telegram\Exception\TelegramException;
 use Pam\Telegram\Exception\TransportException;
 use Pam\Telegram\Transport\AutoTransport;
 use Pam\Telegram\Transport\Response;
+use Pam\Telegram\Transport\RuntimeCancellation;
 use Pam\Telegram\Transport\Transport;
 
 /**
@@ -173,13 +174,26 @@ final class Api
     }
 
     /** @param array<string, string> $headers */
-    private function send(string $method, string $url, array $headers, string $body, float $timeout, int $maxBytes = self::MAX_RESPONSE_BYTES): Response
-    {
+    private function send(
+        string $method,
+        #[\SensitiveParameter] string $url,
+        array $headers,
+        string $body,
+        float $timeout,
+        int $maxBytes = self::MAX_RESPONSE_BYTES,
+    ): Response {
         try {
             return $this->transport->request($method, $url, $headers, $body, $timeout, $maxBytes);
-        } catch (TransportException $error) {
-            // No previous exception: a custom transport might have put the URL (and token) in it.
-            throw new TransportException(str_replace($this->token, '***', $error->getMessage()));
+        } catch (\Throwable $error) {
+            if (RuntimeCancellation::matches($error)) {
+                throw $error; // the client left: PAM unwinds the request with it
+            }
+            // A new exception without the previous one: a transport might have put the URL (and
+            // so the token) in its message, its trace arguments or an exception it wrapped.
+            $message = str_replace($this->token, '***', $error->getMessage());
+            throw new TransportException(
+                $error instanceof TransportException ? $message : 'Bot API request failed (' . $error::class . '): ' . $message,
+            );
         }
     }
 }

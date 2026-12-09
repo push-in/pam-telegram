@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.2.0 - 2026-12-09
+
+### Security
+
+- **Webhooks need a secret.** `handleWebhook()` accepted any update when the `Bot` had no `webhookSecret`, the
+  default, so anyone who knew the webhook URL could forge one: any `from.id` (past an admin check), a
+  `successful_payment`, or messages that make the bot reply, edit or delete in its chats. Without a
+  `webhookSecret` it now answers `401` to every update and logs why once; `allowUnsignedWebhook: true` accepts
+  unsigned updates on purpose. `setWebhook()` refuses to run without a secret, and a `secret_token` in its
+  `$extra` that differs from the bot's is an error, no longer dropped. `Bot::generateWebhookSecret()` makes one
+  (32 random bytes, in hex).
+- **Scene steps run after the middleware.** An active scene took the update before any `use()` middleware, so
+  authorization, ban and rate-limit middleware never saw scene steps. With the default per-chat session, any
+  member of a group could answer the steps of a scene another member had opened: a non-admin confirmed the
+  admin's transfer. A scene now takes the update where the handlers start, after the middleware added before
+  them, and it belongs to the member who entered it: other members' updates go to the handlers.
+  `$ctx->enter($name, shared: true)` lets anyone in the chat answer a scene. `/cancel` leaves only the
+  sender's scene.
+- **The bot token stays out of exception traces.** `Api` and every transport mark the request URL
+  `#[\SensitiveParameter]`. PHP keeps the arguments of every frame unless `zend.exception_ignore_args` is on
+  (PAM leaves it off), and error reporters send them. `Api` turns any exception of a transport into a
+  `TransportException` without the token and without the original exception. The PAM runtime's request
+  cancellation is the exception: it is rethrown unchanged. `PamTransport` no longer chains the HTTP client's
+  exception, and `StreamTransport` keeps `fopen()`'s warning, which holds the URL, from the application's error
+  handler.
+
+### Upgrading
+
+- Require `pushinbr/pam-telegram:^0.2`. In Composer, `^0.1` means `>=0.1.0 <0.2.0`, so a project that requires
+  `^0.1` stays on 0.1.3, which accepts forged updates, even after `composer update`.
+- A webhook bot without a `webhookSecret` answers `401` to every update. Make a secret with
+  `Bot::generateWebhookSecret()`, pass it to the `Bot` as `webhookSecret`, and call `setWebhook()` again so
+  Telegram sends it.
+- Middleware added before your first handler also runs for scene steps now. One that stops updates (an admin
+  check) also stops the scene steps of the members it rejects.
+- In a group, a scene follows the member who entered it. Enter a scene the whole chat answers with
+  `shared: true`. A scene saved in a session by 0.1.x does not record its member, so it ends at the next update.
+- `Api` reports a transport's exceptions other than `TransportException` as a `TransportException`
+  ("Bot API request failed (Class): message").
+
 ## 0.1.3 - 2026-12-02
 
 - Documentation links point to https://pamphp.com. No code changes.

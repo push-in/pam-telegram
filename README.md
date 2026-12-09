@@ -45,7 +45,7 @@ pam doctor
 ```bash
 mkdir my-bot && cd my-bot
 pam composer init --no-interaction
-pam composer require pushinbr/pam-telegram:^0.1
+pam composer require pushinbr/pam-telegram:^0.2
 ```
 
 ### 3. Get a bot token
@@ -101,7 +101,8 @@ CPU. `Ctrl+C` (or `SIGTERM`) stops it cleanly, under `pam` and on CLI PHP with
 pcntl: the bot finishes the update in hand (or the long poll in flight, at most
 30 seconds), confirms the updates it already handled so a restart never
 processes them twice, and returns from `run()`. Press `Ctrl+C` again to quit
-at once.
+at once. To receive updates by webhook instead, see [Webhooks](#webhooks): a
+webhook needs a secret.
 
 ## What's included
 
@@ -109,7 +110,7 @@ at once.
 
 | Method | Runs when | `$ctx->match` |
 | --- | --- | --- |
-| `use(fn ($ctx, $next) => …)` | every update; call `$next()` to continue | |
+| `use(fn ($ctx, $next) => …)` | every update, scene steps included when it comes before your handlers; call `$next()` to continue | |
 | `on('message:text', …)` | a [filter query](#filter-queries) matches | |
 | `command('start', …)` | `/start`, `/start@your_bot` | text after the command |
 | `hears('Help', …)` / `hears('/^pay (\d+)$/i', …)` | exact text or regex | text or regex groups |
@@ -155,10 +156,16 @@ putting it in a formatted message.
 
 ### Scenes (multi-step conversations)
 
-A scene is a list of steps. Step 0 runs when the chat enters the scene; every
-later message of that chat goes to the current step until the scene ends. State
-lives in the session, so scenes survive restarts and work with webhooks.
-`/cancel` leaves any scene.
+A scene is a list of steps. Step 0 runs when a member enters the scene; that
+member's later messages in the chat go to the current step until the scene ends.
+State lives in the session, so scenes survive restarts and work with webhooks.
+`/cancel` leaves the sender's scene.
+
+The middleware you add with `use()` before your handlers runs first, scene steps
+included, so an authorization, ban or rate-limit middleware guards them too. In a
+group, other members' messages go to your handlers, not to the step. To let
+anyone in the chat answer a scene (a group poll), enter it with
+`$ctx->enter('poll', shared: true)`.
 
 ```php
 use Pam\Telegram\Scene;
@@ -223,9 +230,17 @@ $bot = new Bot(getenv('TELEGRAM_BOT_TOKEN'), webhookSecret: getenv('TELEGRAM_WEB
 $bot->setWebhook('https://example.com/telegram'); // once
 ```
 
+Make the secret once with `Bot::generateWebhookSecret()` (64 hex characters)
+and keep it in your environment, like the token. Telegram sends it in the
+`X-Telegram-Bot-Api-Secret-Token` header, and `handleWebhook()` compares it in
+constant time. Without a `webhookSecret`, `setWebhook()` throws and
+`handleWebhook()` answers `401` to every update: anyone who knows the URL could
+otherwise forge updates, with any `from.id` or a `successful_payment`. If
+something else authenticates the endpoint, pass `allowUnsignedWebhook: true`.
+
 `handleWebhook($body, $secretHeader)` returns the HTTP status to answer: `401`
-for a wrong secret, `400` for a bad body, otherwise `200`. Handler errors still
-answer `200`, so Telegram does not redeliver the update in a loop.
+for a missing or wrong secret, `400` for a bad body, otherwise `200`. Handler
+errors still answer `200`, so Telegram does not redeliver the update in a loop.
 
 ```php
 // PAM HTTP / Nimbus

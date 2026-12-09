@@ -25,7 +25,7 @@ final class PamTransport implements Transport
 
     public function request(
         string $method,
-        string $url,
+        #[\SensitiveParameter] string $url,
         array $headers,
         string $body,
         float $timeout,
@@ -38,7 +38,11 @@ final class PamTransport implements Transport
                 maxRedirects: 0,
             ))->request($method, $url, $headers, $body);
         } catch (\Throwable $error) {
-            throw new TransportException('Bot API request failed: ' . $error->getMessage(), 0, $error);
+            if (RuntimeCancellation::matches($error)) {
+                throw $error;
+            }
+            // Not chained: the client's exception has the URL, and so the token, in its trace.
+            throw new TransportException('Bot API request failed: ' . $error->getMessage());
         }
 
         return new Response($response->status, $response->body);

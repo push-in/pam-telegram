@@ -17,7 +17,7 @@ final class AutoTransport implements Transport
 
     public function request(
         string $method,
-        string $url,
+        #[\SensitiveParameter] string $url,
         array $headers,
         string $body,
         float $timeout,

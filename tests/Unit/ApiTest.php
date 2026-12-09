@@ -11,6 +11,11 @@ use Pam\Telegram\InputFile;
 use Pam\Telegram\Keyboard\InlineKeyboard;
 use Pam\Telegram\RateLimiter;
 use Pam\Telegram\Tests\Support\FakeTransport;
+use Pam\Telegram\Transport\AutoTransport;
+use Pam\Telegram\Transport\CurlTransport;
+use Pam\Telegram\Transport\PamTransport;
+use Pam\Telegram\Transport\StreamTransport;
+use Pam\Telegram\Transport\Transport;
 use PHPUnit\Framework\TestCase;
 
 final class ApiTest extends TestCase
@@ -114,6 +119,87 @@ final class ApiTest extends TestCase
         self::assertStringNotContainsString(self::TOKEN, print_r(new Api(self::TOKEN, $transport), true));
     }
 
+    public function testTokenStaysOutOfExceptionTraces(): void
+    {
+        // PHP keeps the arguments of every frame unless zend.exception_ignore_args is on
+        // (PAM leaves it off), and error reporters such as Sentry send them.
+        $ignoreArgs = ini_set('zend.exception_ignore_args', '0');
+        try {
+            foreach ([
+                new TransportException('failed https://x/bot' . self::TOKEN . '/sendMessage'),
+                new \RuntimeException('custom transport: https://x/bot' . self::TOKEN . '/sendMessage'),
+                new \TypeError('a transport bug'),
+            ] as $thrown) {
+                $transport = (new FakeTransport())->raw($thrown);
+                try {
+                    (new Api(self::TOKEN, $transport))->sendMessage(chat_id: 1, text: 'hi');
+                    self::fail('Expected TransportException for ' . $thrown::class);
+                } catch (TransportException $error) {
+                    self::assertStringNotContainsString(self::TOKEN, $error->getMessage(), $thrown::class);
+                    self::assertNull($error->getPrevious());
+                    $arguments = self::traceArguments($error);
+                    self::assertStringContainsString('sendMessage', $arguments, 'the trace keeps arguments');
+                    self::assertStringNotContainsString(self::TOKEN, $arguments, $thrown::class);
+                }
+            }
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $ignoreArgs);
+        }
+    }
+
+    public function testRuntimeCancellationReachesTheRequest(): void
+    {
+        // PAM throws it into a request whose client left; turning it into a TransportException
+        // would let the handler go on as if the Bot API had failed.
+        require_once __DIR__ . '/../Support/fake-pam-cancellation.php';
+        $cancelled = new \Pam\Http\RequestCancelled('HTTP dispatch 1 was cancelled.');
+        $transport = (new FakeTransport())->raw($cancelled);
+
+        try {
+            (new Api(self::TOKEN, $transport))->getMe();
+            self::fail('Expected the cancellation.');
+        } catch (\Pam\Http\RequestCancelled $error) {
+            self::assertSame($cancelled, $error);
+        }
+    }
+
+    public function testTransportsMarkTheUrlSensitive(): void
+    {
+        foreach ([
+            [Api::class, 'send'],
+            [Transport::class, 'request'],
+            [AutoTransport::class, 'request'],
+            [CurlTransport::class, 'request'],
+            [PamTransport::class, 'request'],
+            [StreamTransport::class, 'request'],
+        ] as [$class, $method]) {
+            $url = (new \ReflectionMethod($class, $method))->getParameters()[1];
+            self::assertSame('url', $url->getName());
+            self::assertNotSame([], $url->getAttributes(\SensitiveParameter::class), "{$class}::{$method}()");
+        }
+    }
+
+    public function testStreamTransportKeepsTheUrlFromErrorHandlers(): void
+    {
+        // fopen() warns with the URL even under @, and an application error handler still gets it.
+        $seen = [];
+        set_error_handler(static function (int $level, string $message) use (&$seen): bool {
+            $seen[] = $message;
+
+            return true;
+        });
+        try {
+            (new StreamTransport())->request('GET', 'http://127.0.0.1:1/bot' . self::TOKEN . '/getMe', [], '', 2.0, 1024);
+            self::fail('Expected TransportException.');
+        } catch (TransportException $error) {
+            self::assertStringNotContainsString(self::TOKEN, $error->getMessage());
+        } finally {
+            restore_error_handler();
+        }
+        self::assertStringNotContainsString(self::TOKEN, implode("\n", $seen));
+        self::assertStringNotContainsString(self::TOKEN, (string) (error_get_last()['message'] ?? ''));
+    }
+
     public function testInvalidResponseIsTransportError(): void
     {
         $transport = (new FakeTransport())->raw(new \Pam\Telegram\Transport\Response(502, '<html>Bad gateway</html>'));
@@ -177,5 +263,25 @@ final class ApiTest extends TestCase
         $limiter->throttle('getMe', []);
 
         self::assertSame([1.0, 0.033, 3.0], $slept);
+    }
+
+    /** Every string argument of every frame, as an error reporter would send them. */
+    private static function traceArguments(\Throwable $error): string
+    {
+        $strings = [];
+        $walk = static function (mixed $value) use (&$walk, &$strings): void {
+            if (is_string($value)) {
+                $strings[] = $value;
+            } elseif (is_array($value)) {
+                foreach ($value as $item) {
+                    $walk($item);
+                }
+            }
+        };
+        foreach ($error->getTrace() as $frame) {
+            $walk($frame['args'] ?? []);
+        }
+
+        return implode("\n", $strings);
     }
 }

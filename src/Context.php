@@ -237,10 +237,15 @@ final class Context
         return $this->api->call('deleteMessage', $reference);
     }
 
-    /** @param array<string, mixed> $data Initial scene data. */
-    public function enter(string $scene, array $data = []): void
+    /**
+     * Enters a scene. It belongs to the member who sent this update: in a group, other members'
+     * updates go to the handlers, unless $shared lets anyone in the chat drive it.
+     *
+     * @param array<string, mixed> $data Initial scene data.
+     */
+    public function enter(string $scene, array $data = [], bool $shared = false): void
     {
-        $this->bot->enterScene($this, $scene, $data);
+        $this->bot->enterScene($this, $scene, $data, $shared);
     }
 
     public function leave(): void
