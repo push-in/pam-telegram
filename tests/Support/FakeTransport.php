@@ -12,7 +12,7 @@ final class FakeTransport implements Transport
 {
     /** @var list<array{method: string, url: string, headers: array<string, string>, body: string, timeout: float}> */
     public array $requests = [];
-    /** @var list<Response|TransportException|\Closure(): Response> */
+    /** @var list<Response|\Throwable|\Closure(): Response> */
     private array $queue = [];
 
     /** Queue a successful Bot API result. */
@@ -36,7 +36,7 @@ final class FakeTransport implements Transport
         return $this;
     }
 
-    public function raw(Response|TransportException $response): self
+    public function raw(Response|\Throwable $response): self
     {
         $this->queue[] = $response;
 
@@ -55,11 +55,11 @@ final class FakeTransport implements Transport
         return $this;
     }
 
-    public function request(string $method, string $url, array $headers, string $body, float $timeout, int $maxResponseBytes): Response
+    public function request(string $method, #[\SensitiveParameter] string $url, array $headers, string $body, float $timeout, int $maxResponseBytes): Response
     {
         $this->requests[] = compact('method', 'url', 'headers', 'body', 'timeout');
         $next = array_shift($this->queue) ?? new Response(200, '{"ok":true,"result":true}');
-        if ($next instanceof TransportException) {
+        if ($next instanceof \Throwable) {
             throw $next;
         }
         if ($next instanceof \Closure) {

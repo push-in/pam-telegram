@@ -25,6 +25,11 @@ namespace Pam\Http {
         {
         }
     }
+
+    /** Thrown into a request whose client disconnected (PAM 2.2.30 and later). */
+    class RequestCancelled extends \RuntimeException
+    {
+    }
 }
 
 namespace Pam\Async {

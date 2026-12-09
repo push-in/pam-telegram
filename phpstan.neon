@@ -4,6 +4,7 @@ parameters:
         - src
         - tests
     excludePaths:
+        - tests/Support/fake-pam-cancellation.php
         - tests/Support/fake-pam-signals.php
     stubFiles:
         - stubs/pam.stub

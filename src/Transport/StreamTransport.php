@@ -11,7 +11,7 @@ final class StreamTransport implements Transport
 {
     public function request(
         string $method,
-        string $url,
+        #[\SensitiveParameter] string $url,
         array $headers,
         string $body,
         float $timeout,
@@ -37,8 +37,14 @@ final class StreamTransport implements Transport
             ],
         ]);
 
-        // The URL carries the bot token: never surface PHP's warning text.
-        $stream = @fopen($url, 'rb', false, $context);
+        // The URL carries the bot token, and fopen() warns with it: even under @, an
+        // application error handler would get the warning. Nothing outside sees it.
+        set_error_handler(static fn (): bool => true);
+        try {
+            $stream = fopen($url, 'rb', false, $context);
+        } finally {
+            restore_error_handler();
+        }
         if ($stream === false) {
             throw new TransportException('Bot API request failed.');
         }
