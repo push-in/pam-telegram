@@ -377,8 +377,9 @@ final class Bot
             'step' => 0,
             'data' => $data,
             'expires' => 0.0,
-            // The member it belongs to; null = anyone in the chat (shared, or no sender).
-            'user' => $shared ? null : $ctx->userId(),
+            // The sender it belongs to (Context::senderId(): the channel a member speaks as, or
+            // the member); null = anyone in the chat (shared, or no sender).
+            'user' => $shared ? null : $ctx->senderId(),
         ];
         $ctx->session[self::SCENE_KEY] = $state;
         $this->runStep($ctx, $state);
@@ -407,8 +408,8 @@ final class Bot
 
             return false;
         }
-        if ($state['user'] !== null && $ctx->userId() !== $state['user']) {
-            return false; // another member: the handlers get the update, the scene stays
+        if ($state['user'] !== null && $ctx->senderId() !== $state['user']) {
+            return false; // another sender: the handlers get the update, the scene stays
         }
         $command = $ctx->command();
         if ($command !== null && in_array($command['name'], $this->cancelCommands, true)) {

@@ -119,6 +119,24 @@ final class Context
         return is_int($id) ? $id : null;
     }
 
+    /**
+     * Who sent the update: the chat a message was sent on behalf of (`sender_chat`: a channel,
+     * or the group itself for an anonymous admin), otherwise the user (`from`). Messages sent
+     * "as a channel" all carry the same `from` (Telegram's `Channel_Bot`), so `userId()` does
+     * not tell their senders apart. Chat ids are negative and user ids positive.
+     */
+    public function senderId(): ?int
+    {
+        $senderChat = self::arrayOrNull($this->payload()['sender_chat'] ?? null);
+        if ($senderChat !== null) {
+            $id = $senderChat['id'] ?? null;
+
+            return is_int($id) ? $id : null;
+        }
+
+        return $this->userId();
+    }
+
     /** Message text or media caption. */
     public function text(): ?string
     {

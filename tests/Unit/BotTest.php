@@ -394,6 +394,43 @@ final class BotTest extends TestCase
         self::assertSame(['2 /cancel', '2 from two'], $others->getArrayCopy(), 'another member reaches the handlers, not the step');
     }
 
+    /**
+     * Messages sent as a channel all come from Telegram's Channel_Bot: the scene belongs to the
+     * channel in sender_chat, so a member speaking as another channel can neither answer its
+     * steps nor cancel it (#358).
+     */
+    public function testSceneBelongsToTheChannelAMemberSpeaksAs(): void
+    {
+        $bot = $this->bot();
+        [$steps, $others] = $this->pollScene($bot, shared: false);
+        $channelBot = 136817688;
+
+        $bot->handle($this->text('/poll', chatId: -100, userId: $channelBot, senderChat: -1001));
+        $bot->handle($this->text('/cancel', chatId: -100, userId: $channelBot, senderChat: -1002));
+        $bot->handle($this->text('from Y', chatId: -100, userId: $channelBot, senderChat: -1002));
+        $bot->handle($this->text('from the user', chatId: -100, userId: $channelBot));
+        $bot->handle($this->text('from X', chatId: -100, userId: $channelBot, senderChat: -1001));
+
+        self::assertSame(["{$channelBot} from X"], $steps->getArrayCopy());
+        self::assertSame(
+            ["{$channelBot} /cancel", "{$channelBot} from Y", "{$channelBot} from the user"],
+            $others->getArrayCopy(),
+            'another channel, and Channel_Bot without a sender_chat, reach the handlers',
+        );
+    }
+
+    public function testAnonymousAdminsOfAGroupShareItsScene(): void
+    {
+        // An anonymous admin speaks as the group itself (sender_chat = the chat).
+        $bot = $this->bot();
+        [$steps] = $this->pollScene($bot, shared: false);
+
+        $bot->handle($this->text('/poll', chatId: -100, userId: 1087968824, senderChat: -100));
+        $bot->handle($this->text('from another admin', chatId: -100, userId: 1087968824, senderChat: -100));
+
+        self::assertSame(['1087968824 from another admin'], $steps->getArrayCopy());
+    }
+
     public function testSharedSceneTakesEveryMember(): void
     {
         $bot = $this->bot();
@@ -494,7 +531,7 @@ final class BotTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function text(string $text, int $chatId = 10, int $userId = 99): array
+    private function text(string $text, int $chatId = 10, int $userId = 99, ?int $senderChat = null): array
     {
         $message = [
             'message_id' => ++$this->updateId,
@@ -502,6 +539,9 @@ final class BotTest extends TestCase
             'from' => ['id' => $userId, 'first_name' => 'Alice'],
             'text' => $text,
         ];
+        if ($senderChat !== null) {
+            $message['sender_chat'] = ['id' => $senderChat, 'type' => $senderChat === $chatId ? 'supergroup' : 'channel', 'title' => 'Chat'];
+        }
         if (preg_match('/^\/[A-Za-z0-9_]+(@\w+)?/', $text, $command) === 1) {
             $message['entities'] = [['type' => 'bot_command', 'offset' => 0, 'length' => strlen($command[0])]];
         }

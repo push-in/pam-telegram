@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1 - 2026-12-10
+
+### Security
+
+- **A scene belongs to the channel a member speaks as.** Messages sent "as a channel" in a group all come
+  from Telegram's `Channel_Bot` (`from.id` 136817688), and the scene's owner was `from.id`: a member speaking
+  as one channel could answer the steps of, or `/cancel`, the scene that another member entered as another
+  channel. The owner is now `sender_chat.id` when the message has one, otherwise `from.id`, so a scene saved by
+  0.2.0 for a member keeps working. Anonymous admins of a group all speak as the group and still share its
+  scene. `Context::senderId()` returns that identity.
+
 ## 0.2.0 - 2026-12-09
 
 ### Security
