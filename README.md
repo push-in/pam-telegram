@@ -129,7 +129,7 @@ posts, edits, business messages), `callback_query:data`, `message:entities:url`,
 
 ```php
 $ctx->text();            // text or caption
-$ctx->chatId(); $ctx->userId(); $ctx->from(); $ctx->chat(); $ctx->message();
+$ctx->chatId(); $ctx->userId(); $ctx->senderId(); $ctx->from(); $ctx->chat(); $ctx->message();
 $ctx->command();         // ['name' => 'start', 'args' => 'ref_42', 'mention' => null]
 $ctx->reply('<b>Hi</b>', ['parse_mode' => 'HTML']);  // keeps forum topic and business connection
 $ctx->replyWithPhoto(InputFile::fromPath('/tmp/qr.png'));
@@ -163,9 +163,11 @@ State lives in the session, so scenes survive restarts and work with webhooks.
 
 The middleware you add with `use()` before your handlers runs first, scene steps
 included, so an authorization, ban or rate-limit middleware guards them too. In a
-group, other members' messages go to your handlers, not to the step. To let
-anyone in the chat answer a scene (a group poll), enter it with
-`$ctx->enter('poll', shared: true)`.
+group, other members' messages go to your handlers, not to the step. A member
+who speaks as a channel is that channel (`$ctx->senderId()`, from `sender_chat`),
+so two channels in one group each keep their own scene; the group's anonymous
+admins all speak as the group and share one. To let anyone in the chat answer a
+scene (a group poll), enter it with `$ctx->enter('poll', shared: true)`.
 
 ```php
 use Pam\Telegram\Scene;
